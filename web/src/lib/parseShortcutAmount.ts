@@ -105,6 +105,51 @@ export function isTopUpTransactionLine(line: string): boolean {
   return /^(儲值|增值|加值)[:：]/i.test(trimmed);
 }
 
+export function isTopUpMerchantLabel(merchant: string): boolean {
+  return TOPUP_LINE_HEAD.test(merchant.trim());
+}
+
+/** True when `text` is a single currency literal with no merchant words (e.g. `HK$664.20`). */
+export function isBareCurrencyOnlyText(textRaw: string): boolean {
+  const text = decodeNotificationBody(textRaw).trim();
+  if (!text) return false;
+  const lines = text
+    .split(/[\n\r]+/)
+    .map((l) => l.replace(SPACE_CHARS, " ").trim())
+    .filter(Boolean);
+  if (lines.length !== 1) return false;
+  const line = lines[0]!;
+  if (isBalanceSummaryLine(line) || isTopUpTransactionLine(line)) return false;
+  const parsed = parseSingleNotificationLine(line);
+  if (parsed?.amount == null || parsed.merchant) return false;
+  const residue = line
+    .replace(/hk\$|hkd|\$|港幣|港币|港元/gi, "")
+    .replace(/[\d０-９.,，．\s+＋−－\-]/g, "")
+    .trim();
+  return residue === "";
+}
+
+function notificationAppTitleLine(line: string): boolean {
+  const t = line.trim();
+  if (!t || isTopUpTransactionLine(t) || isBalanceSummaryLine(t)) return false;
+  if (isBareCurrencyOnlyText(t)) return false;
+  if (splitMerchantAmountCombined(t)) return false;
+  if (/[-−－]\s*[\d]/.test(t)) return false;
+  return /八達通|octopus|citi|銀行|信用卡|card/i.test(t);
+}
+
+function enrichTopUpMerchantFromLines(
+  lines: string[],
+  fields: NormalizedShortcutFields,
+): NormalizedShortcutFields {
+  if (!isTopUpMerchantLabel(fields.merchant)) return fields;
+  for (const line of lines) {
+    if (!notificationAppTitleLine(line)) continue;
+    return { ...fields, merchant: `${line.trim()} · ${fields.merchant}` };
+  }
+  return fields;
+}
+
 function scoreParsedNotificationLine(
   line: string,
   parsed: NormalizedShortcutFields,
@@ -145,10 +190,11 @@ function parseSingleNotificationLine(line: string): NormalizedShortcutFields | n
   if (colon) {
     const parsed = parseShortcutAmount(colon.amountPart);
     if (parsed.amount != null) {
+      const topUp = isTopUpTransactionLine(trimmed);
       return {
         amount: parsed.amount,
         merchant: colon.merchant,
-        suggestIncome: parsed.suggestIncome,
+        suggestIncome: parsed.suggestIncome || topUp,
       };
     }
   }
@@ -249,6 +295,10 @@ export function parseFieldsFromNotificationText(
     return { amount: null, merchant: "", suggestIncome: false };
   }
 
+  if (isBareCurrencyOnlyText(textRaw)) {
+    return { amount: null, merchant: "", suggestIncome: false };
+  }
+
   const text = decodeNotificationBody(textRaw);
   const lines = text
     .split(/[\n\r]+/)
@@ -284,7 +334,7 @@ export function parseFieldsFromNotificationText(
     return { amount: null, merchant: "", suggestIncome: false };
   }
 
-  return best;
+  return enrichTopUpMerchantFromLines(tries, best);
 }
 
 function structuredAmountLooksLikeBalanceOnly(
@@ -379,6 +429,10 @@ export function normalizeShortcutFields(
 
   if (notificationTextRaw == null || notificationTextRaw === "") {
     return structured;
+  }
+
+  if (isBareCurrencyOnlyText(notificationTextRaw)) {
+    return { amount: null, merchant: "", suggestIncome: false };
   }
 
   const fromText = parseFieldsFromNotificationText(notificationTextRaw);

@@ -30,13 +30,23 @@ describe("inboxItemFromDeepLink", () => {
     expect(item.fingerprint).toContain("7.90");
   });
 
-  it("parses Citi Octopus top-up into inbox row (not card balance)", () => {
-    const text = encodeURIComponent("增值：+HK$400.00\n你的新餘額為 HK$664.20");
+  it("parses Citi Octopus 儲值 into inbox row as income", () => {
+    const text = encodeURIComponent(
+      "Citi 八達通卡\n儲值：+HK$400.00\n你的新餘額為 HK$664.20",
+    );
     const dl = parseDeepLink(`?add=1&text=${text}&type=expense`);
     const item = inboxItemFromDeepLink(dl!, "notification", "2026-12-12T06:40:00.000Z");
     expect(item.amount).toBe(400);
-    expect(item.merchant).toBe("增值");
+    expect(item.merchant).toBe("Citi 八達通卡 · 儲值");
+    expect(item.type).toBe("income");
     expect(item.amountMissing).toBe(false);
+  });
+
+  it("does not import bare balance figure as pending expense", () => {
+    const dl = parseDeepLink(`?add=1&text=${encodeURIComponent("HK$664.20")}&type=expense`);
+    const item = inboxItemFromDeepLink(dl!, "notification", "2026-12-12T06:40:00.000Z");
+    expect(item.amount).toBeNull();
+    expect(item.amountMissing).toBe(true);
   });
 });
 

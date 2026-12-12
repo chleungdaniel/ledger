@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeParamValue,
+  isBareCurrencyOnlyText,
   normalizeShortcutFields,
   parseFieldsFromNotificationText,
   parseShortcutAmount,
@@ -163,26 +164,28 @@ describe("parseFieldsFromNotificationText", () => {
     expect(n.merchant).toBe("鐵路");
   });
 
-  it("parses Citi Octopus top-up before balance line (增值)", () => {
+  it("parses screenshot-style Citi Octopus 儲值 notification (title + 儲值 + balance)", () => {
     const n = parseFieldsFromNotificationText(
-      "增值：+HK$400.00\n你的新餘額為 HK$664.20",
+      "Citi 八達通卡\n儲值：+HK$400.00\n你的新餘額為 HK$664.20",
     );
     expect(n.amount).toBe(400);
-    expect(n.merchant).toBe("增值");
+    expect(n.merchant).toBe("Citi 八達通卡 · 儲值");
+    expect(n.suggestIncome).toBe(true);
   });
 
-  it("prefers top-up when balance line appears first", () => {
+  it("prefers 儲值 when balance line appears first", () => {
     const n = parseFieldsFromNotificationText(
-      "你的新餘額為 HK$664.20\n增值：+HK$400.00",
+      "你的新餘額為 HK$664.20\n儲值：+HK$400.00",
     );
-    expect(n.amount).toBe(400);
-    expect(n.merchant).toBe("增值");
-  });
-
-  it("supports 儲值 wording for Octopus card top-ups", () => {
-    const n = parseFieldsFromNotificationText("儲值：+HK$400.00\n你的新餘額為 HK$664.20");
     expect(n.amount).toBe(400);
     expect(n.merchant).toBe("儲值");
+    expect(n.suggestIncome).toBe(true);
+  });
+
+  it("still supports 增值 wording", () => {
+    const n = parseFieldsFromNotificationText("增值：+HK$400.00\n你的新餘額為 HK$664.20");
+    expect(n.amount).toBe(400);
+    expect(n.merchant).toBe("增值");
   });
 
   it("does not treat balance-only body as a spend amount", () => {
@@ -190,14 +193,28 @@ describe("parseFieldsFromNotificationText", () => {
     expect(n.amount).toBeNull();
     expect(n.merchant).toBe("");
   });
+
+  it("detects bare currency-only notification text", () => {
+    expect(isBareCurrencyOnlyText("HK$664.20")).toBe(true);
+    expect(isBareCurrencyOnlyText("HK$664.2")).toBe(true);
+    expect(isBareCurrencyOnlyText("儲值：+HK$400.00")).toBe(false);
+    expect(isBareCurrencyOnlyText("HK$12.50 at Starbucks")).toBe(false);
+  });
 });
 
 describe("normalizeShortcutFields — Citi Octopus top-up", () => {
   it("overrides balance-only amount param when notification has top-up line", () => {
-    const body = "增值：+HK$400.00\n你的新餘額為 HK$664.20";
+    const body = "儲值：+HK$400.00\n你的新餘額為 HK$664.20";
     const n = normalizeShortcutFields("HK$664.20", "", body);
     expect(n.amount).toBe(400);
-    expect(n.merchant).toBe("增值");
+    expect(n.merchant).toBe("儲值");
+    expect(n.suggestIncome).toBe(true);
+  });
+
+  it("ignores bare currency text even when amount param matches", () => {
+    const n = normalizeShortcutFields("HK$664.20", "", "HK$664.20");
+    expect(n.amount).toBeNull();
+    expect(n.merchant).toBe("");
   });
 
   it("keeps explicit structured amount when notification is unrelated", () => {
@@ -208,11 +225,13 @@ describe("normalizeShortcutFields — Citi Octopus top-up", () => {
 });
 
 describe("parseDeepLink — Citi Octopus top-up", () => {
-  it("parses full notification text in text param", () => {
-    const text = encodeURIComponent("增值：+HK$400.00\n你的新餘額為 HK$664.20");
+  it("parses screenshot wording in text param as income", () => {
+    const raw = "Citi 八達通卡\n儲值：+HK$400.00\n你的新餘額為 HK$664.20";
+    const text = encodeURIComponent(raw);
     const p = parseDeepLink(`?add=1&text=${text}&type=expense`);
     expect(p?.amount).toBe(400);
-    expect(p?.merchant).toBe("增值");
+    expect(p?.merchant).toBe("Citi 八達通卡 · 儲值");
+    expect(p?.type).toBe("income");
     expect(p?.amountMissing).toBe(false);
   });
 
@@ -221,6 +240,20 @@ describe("parseDeepLink — Citi Octopus top-up", () => {
     const p = parseDeepLink(`?add=1&text=${text}&type=expense`);
     expect(p?.amount).toBeNull();
     expect(p?.amountMissing).toBe(true);
+  });
+
+  it("flags missing amount for bare HK$664.2 payload (matches user screenshot)", () => {
+    const text = encodeURIComponent("HK$664.20");
+    const p = parseDeepLink(`?add=1&text=${text}&type=expense`);
+    expect(p?.amount).toBeNull();
+    expect(p?.amountMissing).toBe(true);
+    expect(p?.merchant).toBe("");
+  });
+
+  it("still allows structured amount without text (Transaction automation)", () => {
+    const p = parseDeepLink("?add=1&amount=3&type=expense&merchant=Test");
+    expect(p?.amount).toBe(3);
+    expect(p?.amountMissing).toBe(false);
   });
 });
 

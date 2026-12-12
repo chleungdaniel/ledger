@@ -262,7 +262,7 @@ export function AutoRecordWizard() {
               </li>
               <li>執行方式：<strong>立即執行</strong>（Run Immediately）。</li>
               <li>
-                動作：建議先用「<strong>文字</strong>」組合「<strong>通知標題</strong>」＋換行＋「<strong>通知內文</strong>」（變數選單），再<strong>執行捷徑</strong>「記帳匯入通知」並傳入該文字。Citi 八達通增值若只傳內文，可能只剩餘額而無法解析金額。
+                動作：先用「<strong>文字</strong>」組「<strong>通知標題</strong>」＋「<strong>副標題</strong>」（若有）＋「<strong>通知內文</strong>」（均從觸發變數選取，行與行換行），再<strong>執行捷徑</strong>「記帳匯入通知」並傳入該文字。Citi 八達通卡的「<strong>儲值：+HK$…</strong>」常在<strong>副標題</strong>，標題通常只是 App 名；只傳內文或裸金額無法還原儲值額。
               </li>
               <li>（選填）關閉「執行前先詢問」。</li>
             </ol>
