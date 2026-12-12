@@ -29,7 +29,9 @@ https://chleungdaniel.github.io/ledger/?add=1&text=【通知內文】&type=expen
 
 亦可同時傳 `amount`、`merchant`；若兩者非空則優先使用，空白欄位會由 `text` 補齊。
 
-解析範例：`鐵路：HK$7.90`、`HK$12.50 at Starbucks`、PayMe 的 `商戶 - 金額`、含逗號或 `HK$` 的 Wallet 字串。
+解析範例：`鐵路：HK$7.90`、`HK$12.50 at Starbucks`、PayMe 的 `商戶 - 金額`、含逗號或 `HK$` 的 Wallet 字串、Citi 八達通 **增值：+HK$400.00**（會略過同則通知中的「新餘額」行）。
+
+若只收到餘額行（例如 `你的新餘額為 HK$664.20`）或僅 `HK$664.20`，匯入紀錄會標示**未解析到金額**；請在自動化中加上**通知標題**（含增值／儲值金額那一行）。
 
 **不要**在一般自動化使用 `auto=1` 期望靜默儲存。若要跳過確認（不建議），需明確加上：
 
@@ -58,7 +60,9 @@ https://chleungdaniel.github.io/ledger/?add=1&text=【通知內文】&type=expen
 1. **捷徑** → **自動化** → **建立個人自動化** → **收到通知時**（Notification；需 iOS 27 或更新系統），或開啟 `shortcuts://create-automation`。
 2. 選擇 App：**八達通**、**Wallet**、**PayMe**，以及你關心的銀行 App（可多選）。
 3. 執行方式選 **立即執行**（Run Immediately）。
-4. 新增動作 **執行捷徑**（Run Shortcut）→ 選 **記帳匯入通知**，並將觸發條件中的 **通知內文** 傳入捷徑（用變數選單，勿手打）。
+4. 新增動作 **執行捷徑**（Run Shortcut）→ 選 **記帳匯入通知**。傳入捷徑的文字**務必包含交易金額那一行**（用變數選單，勿手打）：
+   - **建議**：在「執行捷徑」之前加動作 **文字**，內容為「**通知標題**」＋換行＋「**通知內文**」（兩者都從「收到通知時」觸發變數選單選取），再把這段 **文字** 當成捷徑輸入。
+   - **僅傳「通知內文」** 時，部份銀行 App（例如 **Citi 八達通卡** 增值通知）內文可能只有「你的新餘額為 HK$…」，App 會無法解析正確增值金額，或誤把餘額當支出。
 5. （選填）關閉「執行前先詢問」，減少多一層系統確認。
 
 ### 進階：手動「文字 + 開啟 URL」
@@ -74,8 +78,7 @@ https://chleungdaniel.github.io/ledger/?add=1&text=通知內文&type=expense
 
 ### Shortcuts AI / 重建提示詞（通知流程，繁中）
 
-> 建立一個「收到通知時」個人自動化：當八達通、Wallet 或 PayMe 發出通知時、立即執行。動作：先用「文字」組出  
-> `https://chleungdaniel.github.io/ledger/?add=1&text=` 加上觸發條件裡的「通知內文」變數、再加上 `&type=expense`，再用「開啟 URL」打開該文字。不要用「交易」觸發。不要加 auto=1。
+> 建立一個「收到通知時」個人自動化：當八達通、Wallet 或 PayMe 發出通知時、立即執行。動作：先用「文字」組出「通知標題」＋換行＋「通知內文」，再執行捷徑「記帳匯入通知」並傳入該文字（或手動組 URL：`https://chleungdaniel.github.io/ledger/?add=1&text=` 加上已 URL 編碼的上述文字、`&type=expense`，「開啟 URL」）。不要用「交易」觸發。不要加 auto=1。
 
 ## iOS 捷徑設定（Transaction 自動化 — 次要）
 

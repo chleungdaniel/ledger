@@ -162,6 +162,66 @@ describe("parseFieldsFromNotificationText", () => {
     expect(n.amount).toBe(7.9);
     expect(n.merchant).toBe("鐵路");
   });
+
+  it("parses Citi Octopus top-up before balance line (增值)", () => {
+    const n = parseFieldsFromNotificationText(
+      "增值：+HK$400.00\n你的新餘額為 HK$664.20",
+    );
+    expect(n.amount).toBe(400);
+    expect(n.merchant).toBe("增值");
+  });
+
+  it("prefers top-up when balance line appears first", () => {
+    const n = parseFieldsFromNotificationText(
+      "你的新餘額為 HK$664.20\n增值：+HK$400.00",
+    );
+    expect(n.amount).toBe(400);
+    expect(n.merchant).toBe("增值");
+  });
+
+  it("supports 儲值 wording for Octopus card top-ups", () => {
+    const n = parseFieldsFromNotificationText("儲值：+HK$400.00\n你的新餘額為 HK$664.20");
+    expect(n.amount).toBe(400);
+    expect(n.merchant).toBe("儲值");
+  });
+
+  it("does not treat balance-only body as a spend amount", () => {
+    const n = parseFieldsFromNotificationText("你的新餘額為 HK$664.20");
+    expect(n.amount).toBeNull();
+    expect(n.merchant).toBe("");
+  });
+});
+
+describe("normalizeShortcutFields — Citi Octopus top-up", () => {
+  it("overrides balance-only amount param when notification has top-up line", () => {
+    const body = "增值：+HK$400.00\n你的新餘額為 HK$664.20";
+    const n = normalizeShortcutFields("HK$664.20", "", body);
+    expect(n.amount).toBe(400);
+    expect(n.merchant).toBe("增值");
+  });
+
+  it("keeps explicit structured amount when notification is unrelated", () => {
+    const n = normalizeShortcutFields("5", "", "鐵路：HK$7.90");
+    expect(n.amount).toBe(5);
+    expect(n.merchant).toBe("鐵路");
+  });
+});
+
+describe("parseDeepLink — Citi Octopus top-up", () => {
+  it("parses full notification text in text param", () => {
+    const text = encodeURIComponent("增值：+HK$400.00\n你的新餘額為 HK$664.20");
+    const p = parseDeepLink(`?add=1&text=${text}&type=expense`);
+    expect(p?.amount).toBe(400);
+    expect(p?.merchant).toBe("增值");
+    expect(p?.amountMissing).toBe(false);
+  });
+
+  it("flags missing amount for balance-only notification body", () => {
+    const text = encodeURIComponent("你的新餘額為 HK$664.20");
+    const p = parseDeepLink(`?add=1&text=${text}&type=expense`);
+    expect(p?.amount).toBeNull();
+    expect(p?.amountMissing).toBe(true);
+  });
 });
 
 describe("parseDeepLink income", () => {

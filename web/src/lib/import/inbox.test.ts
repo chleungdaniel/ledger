@@ -29,6 +29,15 @@ describe("inboxItemFromDeepLink", () => {
     expect(item.amountMissing).toBe(false);
     expect(item.fingerprint).toContain("7.90");
   });
+
+  it("parses Citi Octopus top-up into inbox row (not card balance)", () => {
+    const text = encodeURIComponent("增值：+HK$400.00\n你的新餘額為 HK$664.20");
+    const dl = parseDeepLink(`?add=1&text=${text}&type=expense`);
+    const item = inboxItemFromDeepLink(dl!, "notification", "2026-12-12T06:40:00.000Z");
+    expect(item.amount).toBe(400);
+    expect(item.merchant).toBe("增值");
+    expect(item.amountMissing).toBe(false);
+  });
 });
 
 describe("inbox dedup", () => {
