@@ -71,7 +71,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  overflow-x: hidden;
+  height: 100%;
   scroll-padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 36px);
   scroll-padding-bottom: calc(var(--tab-height) + var(--dock-offset) + 36px);
 }
@@ -79,12 +79,14 @@ html {
 html,
 body {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
   max-width: 100%;
   background: var(--bg);
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
-  overflow-x: hidden;
+  /* A scrollport on html/body (overflow-x: hidden computes overflow-y to auto)
+     makes iOS move position:fixed bars with the page. The document does not scroll. */
+  overflow: hidden;
 }
 
 body {
@@ -92,24 +94,28 @@ body {
 }
 
 #root {
-  min-height: 100dvh;
+  height: 100%;
 }
 
 .app-shell {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding-top: var(--safe-top);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
 }
 
 .app-main {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   scroll-padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 28px);
   scroll-padding-bottom: calc(var(--tab-height) + var(--dock-offset) + 28px);
   padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 28px);
@@ -501,13 +507,26 @@ body {
   grid-template-columns: repeat(4, 1fr);
   min-height: var(--tab-height);
   padding: 6px 4px;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  background: transparent;
   border: 1px solid var(--separator);
   border-radius: 22px;
   box-shadow: var(--shadow-md);
   z-index: 10;
+  isolation: isolate;
+}
+
+/* Blur is not on the fixed box. iOS scrolls a position:fixed element that
+   has backdrop-filter along with the page. */
+.tab-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  z-index: -1;
+  pointer-events: none;
 }
 
 .tab-bar button {
