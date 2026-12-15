@@ -150,7 +150,7 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
   };
 
   return (
-    <div className="page" data-testid="reports-page" data-report-period={period}>
+    <div className="page page--reports" data-testid="reports-page" data-report-period={period}>
       <header className="page-header">
         <h1>報表</h1>
         <p className="subtitle">趨勢與分類一覽</p>
@@ -363,68 +363,70 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
             <p className="muted">有支出後會顯示分類比例圖。</p>
           </div>
         ) : (
-          <>
-            <div
-              className="chart-box"
-              data-testid="report-pie-chart"
-              data-category-count={pieData.length}
-            >
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={52}
-                    outerRadius={82}
-                    paddingAngle={2}
-                    isAnimationActive={CHART_ANIMATION}
+          <div className="duo-split" data-testid="reports-duo">
+            <div className="duo-split__chart">
+              <div
+                className="chart-box"
+                data-testid="report-pie-chart"
+                data-category-count={pieData.length}
+              >
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={52}
+                      outerRadius={82}
+                      paddingAngle={2}
+                      isAnimationActive={CHART_ANIMATION}
+                    >
+                      {pieData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={tooltipStyle} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="chart-legend chart-legend--inline chart-legend--pie">
+                  {pieData.map((entry) => (
+                    <span key={entry.name} className="chart-legend__item">
+                      <i className="chart-swatch" style={{ background: entry.fill }} />
+                      {entry.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div
+                className="chart-box chart-box--category-bars"
+                data-testid="report-category-bar-chart"
+                data-category-count={categoryBarData.length}
+              >
+                <ResponsiveContainer width="100%" height={Math.max(160, categoryBarData.length * 40)}>
+                  <BarChart
+                    data={categoryBarData}
+                    layout="vertical"
+                    margin={{ left: 8, right: 16 }}
+                    barCategoryGap="18%"
                   >
-                    {pieData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={tooltipStyle} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="chart-legend chart-legend--inline chart-legend--pie">
-                {pieData.map((entry) => (
-                  <span key={entry.name} className="chart-legend__item">
-                    <i className="chart-swatch" style={{ background: entry.fill }} />
-                    {entry.name}
-                  </span>
-                ))}
+                    <XAxis type="number" tickFormatter={(v) => `$${v}`} tick={{ fontSize: 10, fill: "var(--text-secondary)" }} />
+                    <YAxis type="category" dataKey="name" width={72} tick={{ fontSize: 11, fill: "var(--text)" }} />
+                    <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={tooltipStyle} />
+                    <Bar
+                      dataKey="spent"
+                      radius={[0, 6, 6, 0]}
+                      barSize={20}
+                      isAnimationActive={CHART_ANIMATION}
+                    >
+                      {categoryBarData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
-            <div
-              className="chart-box chart-box--category-bars"
-              data-testid="report-category-bar-chart"
-              data-category-count={categoryBarData.length}
-            >
-              <ResponsiveContainer width="100%" height={Math.max(160, categoryBarData.length * 40)}>
-                <BarChart
-                  data={categoryBarData}
-                  layout="vertical"
-                  margin={{ left: 8, right: 16 }}
-                  barCategoryGap="18%"
-                >
-                  <XAxis type="number" tickFormatter={(v) => `$${v}`} tick={{ fontSize: 10, fill: "var(--text-secondary)" }} />
-                  <YAxis type="category" dataKey="name" width={72} tick={{ fontSize: 11, fill: "var(--text)" }} />
-                  <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={tooltipStyle} />
-                  <Bar
-                    dataKey="spent"
-                    radius={[0, 6, 6, 0]}
-                    barSize={20}
-                    isAnimationActive={CHART_ANIMATION}
-                  >
-                    {categoryBarData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.fill} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="list-card list-card--elevated">
+            <div className="list-card list-card--elevated duo-split__list" data-testid="report-category-list">
               {breakdown.map((item, i) => {
                 const swatch = colorForCategory(item.category.id, i);
                 return (
@@ -437,7 +439,7 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
                 );
               })}
             </div>
-          </>
+          </div>
         )}
       </section>
     </div>

@@ -267,35 +267,40 @@ export function HomePage({
             </div>
           </section>
 
-          <HomeChartCarousel
-            month={{
-              expenseByCategory: monthBreakdown,
-              totalExpense: monthSummaryData.totalExpense,
-              totalIncome: monthSummaryData.totalIncome,
-              balance: monthSummaryData.balance,
-            }}
-            all={{
-              expenseByCategory: allBreakdown,
-              totalExpense: allSummaryData.totalExpense,
-              totalIncome: allSummaryData.totalIncome,
-              balance: allTimeBalance,
-            }}
-            openingBalanceNote={
-              openingBalanceValue > 0 ? openingBalanceValue : null
-            }
-            periodScope={scope}
-            hideAmounts={hideAmounts}
-            onToggleHide={() => setHideAmounts((v) => !v)}
-            onSummaryScopeChange={setCarouselSummaryScope}
-          />
-
-          <HomeTransactionGroups
-            groups={dayGroups}
-            categoryMap={categoryMap}
-            hideAmounts={hideAmounts}
-            onEdit={setEditing}
-            onDelete={(tx) => void handleDelete(tx)}
-          />
+          <div className="duo-split" data-testid="home-duo">
+            <div className="duo-split__chart">
+              <HomeChartCarousel
+                month={{
+                  expenseByCategory: monthBreakdown,
+                  totalExpense: monthSummaryData.totalExpense,
+                  totalIncome: monthSummaryData.totalIncome,
+                  balance: monthSummaryData.balance,
+                }}
+                all={{
+                  expenseByCategory: allBreakdown,
+                  totalExpense: allSummaryData.totalExpense,
+                  totalIncome: allSummaryData.totalIncome,
+                  balance: allTimeBalance,
+                }}
+                openingBalanceNote={
+                  openingBalanceValue > 0 ? openingBalanceValue : null
+                }
+                periodScope={scope}
+                hideAmounts={hideAmounts}
+                onToggleHide={() => setHideAmounts((v) => !v)}
+                onSummaryScopeChange={setCarouselSummaryScope}
+              />
+            </div>
+            <div className="duo-split__list">
+              <HomeTransactionGroups
+                groups={dayGroups}
+                categoryMap={categoryMap}
+                hideAmounts={hideAmounts}
+                onEdit={setEditing}
+                onDelete={(tx) => void handleDelete(tx)}
+              />
+            </div>
+          </div>
         </>
       )}
 
