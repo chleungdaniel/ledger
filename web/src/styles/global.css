@@ -2416,6 +2416,50 @@ body {
   gap: 12px;
 }
 
+/* iPhone Duo: width picks the screen. Cover and a split pane stay one column.
+   The open inner display (about 669px wide) puts the chart beside the list. */
+.duo-split,
+.duo-split__chart,
+.duo-split__list {
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .page--home,
+  .page--reports {
+    max-width: min(960px, 100%);
+  }
+
+  .app-main:has(.page--home) {
+    background: var(--hk-surface);
+  }
+
+  .duo-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .page--home .duo-split .hk-chart__snap {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .page--home .duo-split .hk-chart__slide {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .sheet-panel,
+  .import-page {
+    width: min(480px, 100%);
+    max-width: min(480px, 100%);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 .inbox-row__actions {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
