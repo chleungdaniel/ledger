@@ -56,6 +56,9 @@ function parseType(
   if (/退款|退費|refund|reversal|chargeback/i.test(hay)) {
     type = "income";
   }
+  if (/(?:儲值|增值|加值)\s*[:：]\s*\+?/i.test(hay)) {
+    type = "income";
+  }
   return type;
 }
 
