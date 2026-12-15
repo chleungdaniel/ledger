@@ -23,6 +23,11 @@
   --radius-control: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  /* Safari's bottom toolbar is not part of safe-area-inset. lvh−dvh is that overlap. */
+  --browser-chrome-bottom: max(0px, calc(100lvh - 100dvh));
+  --dock-offset: calc(var(--browser-chrome-bottom) + var(--safe-bottom));
   --tab-height: 62px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     "PingFang TC", "Helvetica Neue", sans-serif;
@@ -63,13 +68,23 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: hidden;
+  scroll-padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 36px);
+  scroll-padding-bottom: calc(var(--tab-height) + var(--dock-offset) + 36px);
+}
+
 html,
 body {
   margin: 0;
   min-height: 100%;
+  max-width: 100%;
   background: var(--bg);
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
 }
 
 body {
@@ -85,17 +100,26 @@ body {
   display: flex;
   flex-direction: column;
   padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 
 .app-main {
   flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 28px);
+  scroll-padding-bottom: calc(var(--tab-height) + var(--dock-offset) + 28px);
   padding-bottom: calc(var(--tab-height) + var(--safe-bottom) + 28px);
+  padding-bottom: calc(var(--tab-height) + var(--dock-offset) + 28px);
 }
 
 .page {
-  max-width: 480px;
+  max-width: min(480px, 100%);
   margin: 0 auto;
+  min-width: 0;
 }
 
 .page-header {
@@ -133,8 +157,8 @@ body {
   color: var(--accent);
   font-size: 22px;
   line-height: 1;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -271,7 +295,7 @@ body {
 
 .section h2 {
   margin: 0 0 8px 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -469,15 +493,17 @@ body {
 
 .tab-bar {
   position: fixed;
-  left: 12px;
-  right: 12px;
+  left: max(12px, var(--safe-left));
+  right: max(12px, var(--safe-right));
   bottom: calc(8px + var(--safe-bottom));
+  bottom: calc(8px + var(--dock-offset));
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   min-height: var(--tab-height);
   padding: 6px 4px;
   background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
   backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
   border: 1px solid var(--separator);
   border-radius: 22px;
   box-shadow: var(--shadow-md);
@@ -495,7 +521,7 @@ body {
   justify-content: center;
   gap: 2px;
   min-height: 48px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: color 0.2s ease;
@@ -653,12 +679,16 @@ body {
 .field select,
 .field textarea {
   font: inherit;
+  font-size: 16px;
   padding: 12px;
   border-radius: 10px;
   border: 1px solid var(--separator);
   background: var(--bg-elevated);
   color: var(--text);
   min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .amount-input {
@@ -676,6 +706,9 @@ body {
   border: none;
   background: transparent;
   flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 12px 0;
   font-size: 20px;
   font-weight: 600;
@@ -719,6 +752,7 @@ body {
   transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
   overflow: hidden;
   padding-bottom: var(--safe-bottom);
+  padding-bottom: var(--dock-offset);
 }
 
 .sheet-root--open .sheet-panel {
@@ -744,7 +778,12 @@ body {
   z-index: 20;
   background: var(--bg);
   padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  padding-bottom: var(--dock-offset);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .toolbar {
@@ -769,6 +808,11 @@ body {
   color: var(--accent);
   font-size: 17px;
   padding: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   justify-self: start;
 }
@@ -927,7 +971,9 @@ body {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 12px 16px;
+  padding: 12px 14px;
+  min-width: 44px;
+  min-height: 44px;
   font-size: 16px;
   cursor: pointer;
 }
@@ -1015,29 +1061,49 @@ body {
 .summary-lines div {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.summary-lines strong {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .chart-box {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .report-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--separator);
+  min-width: 0;
+}
+
+.report-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .report-row .muted {
   margin-left: auto;
+  text-align: right;
 }
 
 .report-cumulative-hint {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0 0 8px;
   font-size: 14px;
   color: var(--text-secondary);
@@ -1045,6 +1111,8 @@ body {
 
 .report-cumulative-hint strong {
   font-size: 17px;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .chart-box--tall {
@@ -1112,8 +1180,11 @@ body {
 }
 
 .import-page {
-  min-height: 100dvh;
-  padding-bottom: var(--safe-bottom);
+  min-height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: calc(16px + var(--safe-bottom));
+  padding-bottom: calc(16px + var(--dock-offset));
 }
 
 .import-body {
@@ -1148,7 +1219,18 @@ body {
 }
 
 .import-row__check {
-  padding-top: 8px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 44px;
+  padding-top: 12px;
+}
+
+.import-row__check input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 0;
 }
 
 .import-row__main {
@@ -1161,7 +1243,7 @@ body {
 }
 
 .field--compact span {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .import-dup-badge {
@@ -1185,7 +1267,7 @@ body {
 }
 
 .url-template {
-  font-size: 12px;
+  font-size: 14px;
   word-break: break-all;
   background: var(--bg);
   padding: 12px;
@@ -1210,6 +1292,7 @@ body {
 .sync-card--compact {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 12px;
   margin: 6px 0 10px;
@@ -1235,7 +1318,8 @@ body {
   border: none;
   border-radius: 10px;
   padding: 8px 12px;
-  font-size: 13px;
+  min-height: 44px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   color: var(--text);
@@ -1247,11 +1331,12 @@ body {
   flex-shrink: 0;
   border: none;
   background: none;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-secondary);
   text-decoration: underline;
   cursor: pointer;
-  padding: 4px;
+  padding: 8px;
+  min-height: 44px;
 }
 
 .sync-card__body {
@@ -1377,10 +1462,11 @@ body {
 }
 
 .deeplink-confirm .sheet-panel--confirm {
-  max-height: min(92vh, 720px);
+  max-height: min(92dvh, 720px);
   display: flex;
   flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-bottom: var(--safe-bottom);
+  padding-bottom: var(--dock-offset);
 }
 
 .deeplink-confirm__header {
@@ -1467,6 +1553,10 @@ body {
   align-items: flex-end;
   justify-content: center;
   padding: 16px;
+  padding-bottom: calc(16px + var(--safe-bottom));
+  padding-bottom: calc(16px + var(--dock-offset));
+  padding-left: max(16px, var(--safe-left));
+  padding-right: max(16px, var(--safe-right));
 }
 
 .sync-sheet__panel {
@@ -1486,8 +1576,9 @@ body {
 
 .sync-sheet__code {
   width: 100%;
+  max-width: 100%;
   font-family: ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 16px;
   margin: 12px 0;
   padding: 10px;
   border-radius: 10px;
@@ -1518,9 +1609,10 @@ body {
 
 .toast--sync {
   position: fixed;
-  left: 16px;
-  right: 16px;
+  left: max(16px, var(--safe-left));
+  right: max(16px, var(--safe-right));
   bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(72px + var(--dock-offset));
   z-index: 70;
   display: flex;
   align-items: center;
@@ -1559,11 +1651,19 @@ body {
   padding-bottom: calc(
     var(--tab-height) + var(--safe-bottom) + var(--hk-fab-size) + var(--hk-fab-gap) + 24px
   );
+  padding-bottom: calc(
+    var(--tab-height) + var(--dock-offset) + var(--hk-fab-size) + var(--hk-fab-gap) + 24px
+  );
+  scroll-padding-bottom: calc(
+    var(--tab-height) + var(--dock-offset) + var(--hk-fab-size) + var(--hk-fab-gap) + 24px
+  );
 }
 
 .hk-home {
   background: var(--hk-surface);
   min-height: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 16px 20px;
 }
 
@@ -1572,7 +1672,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 0 12px;
+  margin-top: calc(-1 * var(--safe-top));
+  padding: calc(10px + var(--safe-top)) 0 12px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -1596,6 +1697,8 @@ body {
 
 .hk-topbar__period {
   flex: 1;
+  min-width: 0;
+  min-height: 44px;
   border: none;
   background: transparent;
   font-size: 17px;
@@ -1612,21 +1715,23 @@ body {
 
 .hk-topbar__month-input {
   position: absolute;
-  inset: 0;
+  inset: -2px;
   opacity: 0;
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
   cursor: pointer;
 }
 
 .hk-summary {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   margin-bottom: 8px;
+  min-width: 0;
 }
 
 .hk-summary__col {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .hk-summary__label {
@@ -1647,9 +1752,12 @@ body {
 
 .hk-summary__value {
   margin: 6px 0 0;
-  font-size: 26px;
+  font-size: clamp(16px, 4.4vw, 26px);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .hk-chart {
@@ -1694,7 +1802,7 @@ body {
 
 .hk-chart__legend-scope {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -1732,7 +1840,7 @@ body {
 .hk-chart__opening-footnote {
   margin: 0;
   padding: 0 12px 8px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
   text-align: center;
 }
@@ -1761,9 +1869,10 @@ body {
 
 .hk-chart__balance-label {
   pointer-events: auto;
+  position: relative;
   border: none;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
@@ -1771,8 +1880,17 @@ body {
   margin: 0 0 2px;
   line-height: 1.2;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
   text-overflow: ellipsis;
+}
+
+.hk-chart__balance-label::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  top: -18px;
+  bottom: -10px;
 }
 
 .hk-chart__balance-value {
@@ -1786,21 +1904,35 @@ body {
 .hk-chart__dots {
   display: flex;
   justify-content: center;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 0;
+  margin-top: 2px;
 }
 
 .hk-chart__dots button {
-  width: 8px;
-  height: 8px;
+  position: relative;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 2px solid var(--hk-outline);
+  border: none;
   background: transparent;
   padding: 0;
   cursor: pointer;
 }
 
-.hk-chart__dots button.active {
+.hk-chart__dots button::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--hk-outline);
+  background: transparent;
+  transform: translate(-50%, -50%);
+}
+
+.hk-chart__dots button.active::after {
   background: var(--hk-outline);
 }
 
@@ -1815,10 +1947,11 @@ body {
 
 .hk-chart__legend li {
   display: grid;
-  grid-template-columns: 14px 1fr auto auto;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  min-width: 0;
 }
 
 .hk-chart__legend-swatch {
@@ -1838,6 +1971,10 @@ body {
 
 .hk-chart__legend-amt {
   font-weight: 700;
+  min-width: 0;
+  max-width: 46%;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .hk-chart__legend-pct {
@@ -1868,6 +2005,13 @@ body {
   font-size: 13px;
   font-weight: 600;
   border-bottom: 2px solid var(--hk-outline);
+  min-width: 0;
+}
+
+.hk-day-card__net {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .hk-day-card__date {
@@ -1899,6 +2043,7 @@ body {
   align-items: center;
   gap: 12px;
   width: 100%;
+  min-height: 52px;
   padding: 12px 14px;
   border: none;
   border-bottom: 1px solid var(--separator);
@@ -1976,6 +2121,7 @@ body {
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(var(--tab-height) + var(--safe-bottom) + var(--hk-fab-gap));
+  bottom: calc(var(--tab-height) + var(--dock-offset) + var(--hk-fab-gap));
   width: var(--hk-fab-size);
   height: var(--hk-fab-size);
   border-radius: 50%;
@@ -2010,9 +2156,10 @@ body {
 
 .hk-fab-sheet__panel {
   position: relative;
-  width: 100%;
-  max-width: 480px;
-  padding: 16px 20px calc(20px + var(--safe-bottom));
+  width: min(480px, 100%);
+  max-width: 100%;
+  padding: 16px max(20px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(20px, var(--safe-left));
+  padding-bottom: calc(20px + var(--dock-offset));
   background: var(--hk-surface);
   border: 2px solid var(--hk-outline);
   border-radius: 20px 20px 0 0;
@@ -2023,6 +2170,7 @@ body {
 
 .hk-fab-sheet__panel button {
   padding: 14px;
+  min-height: 48px;
   border-radius: 14px;
   border: 2px solid var(--hk-outline);
   font-size: 16px;
@@ -2056,9 +2204,12 @@ body {
 
 .hk-drawer__panel {
   width: min(300px, 86vw);
+  max-width: 100%;
   background: var(--hk-surface);
   border-right: 2px solid var(--hk-outline);
-  padding: 20px 16px calc(16px + var(--safe-bottom));
+  padding: calc(20px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom))
+    calc(16px + var(--safe-left));
+  padding-bottom: calc(16px + var(--dock-offset));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2073,6 +2224,7 @@ body {
 .hk-drawer__item {
   text-align: left;
   padding: 12px 14px;
+  min-height: 48px;
   border-radius: 12px;
   border: 2px solid var(--hk-outline);
   background: var(--hk-surface);
@@ -2089,6 +2241,7 @@ body {
 .hk-drawer__close {
   margin-top: auto;
   padding: 12px;
+  min-height: 44px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -2098,6 +2251,7 @@ body {
 
 .hk-home .toast--sync {
   bottom: calc(var(--tab-height) + var(--safe-bottom) + 80px);
+  bottom: calc(var(--tab-height) + var(--dock-offset) + 80px);
   z-index: 70;
 }
 
@@ -2127,8 +2281,9 @@ body {
   background: var(--bg);
   color: var(--text-secondary);
   border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: 8px 12px;
+  min-height: 44px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -2158,9 +2313,16 @@ body {
 
 .wizard-toggle {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  font-size: 14px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.wizard-toggle input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
 }
 
 .wizard-app-grid {
