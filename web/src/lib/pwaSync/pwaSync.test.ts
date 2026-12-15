@@ -60,21 +60,48 @@ describe("pwaSync merge", () => {
     expect(result.categories[0].name).toBe("飲食");
   });
 
-  it("dedupes by id on repeat paste", () => {
+  it("skips a record that was already synced", () => {
     const payload = payloadFromTx(sampleTx);
     const first = mergeSyncPayload(sampleCategories, [sampleTx], payload);
     expect(first.added).toBe(0);
     expect(first.skipped).toBe(1);
+    expect(first.transactions).toHaveLength(1);
+    expect(first.transactions[0].id).toBe(sampleTx.id);
   });
 
-  it("dedupes by amount+date+note when id differs", () => {
-    const payload = payloadFromTx({
+  it("keeps two same-amount same-day expenses", () => {
+    const second: Transaction = {
       ...sampleTx,
       id: "33333333-3333-4333-8333-333333333333",
-    });
-    const result = mergeSyncPayload(sampleCategories, [sampleTx], payload);
-    expect(result.added).toBe(0);
-    expect(result.skipped).toBe(1);
+      createdAt: "2026-03-01T18:05:00.000Z",
+      updatedAt: "2026-03-01T18:05:00.000Z",
+    };
+    expect(second.id).not.toBe(sampleTx.id);
+    expect(second.amount).toBe(sampleTx.amount);
+    expect(second.note).toBe(sampleTx.note);
+    expect(second.date.slice(0, 10)).toBe(sampleTx.date.slice(0, 10));
+    const payload: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-02T00:00:00.000Z",
+      transactions: recordsFromTransactions(
+        [sampleTx, second],
+        sampleCategories,
+        [sampleTx.id, second.id],
+      ),
+    };
+
+    const intoEmpty = mergeSyncPayload([], [], payload);
+    expect(intoEmpty.added).toBe(2);
+    expect(intoEmpty.skipped).toBe(0);
+    expect(intoEmpty.transactions.map((t) => t.id).sort()).toEqual(
+      [sampleTx.id, second.id].sort(),
+    );
+
+    const besideExisting = mergeSyncPayload(sampleCategories, [sampleTx], payload);
+    expect(besideExisting.added).toBe(1);
+    expect(besideExisting.skipped).toBe(1);
+    expect(besideExisting.transactions).toHaveLength(2);
+    expect(besideExisting.transactions.map((t) => t.amount)).toEqual([42, 42]);
   });
 
   it("imports payloads without openingBalance (backward compatible)", () => {

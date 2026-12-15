@@ -13,11 +13,6 @@ export function isValidTransactionId(id: string): boolean {
   return UUID_RE.test(id);
 }
 
-function fuzzyKey(tx: { amount: number; date: string; note: string }): string {
-  const day = tx.date.slice(0, 10);
-  return `${day}|${tx.amount}|${tx.note.trim()}`;
-}
-
 function findCategory(
   categories: Category[],
   name: string,
@@ -46,8 +41,11 @@ export function mergeSyncPayload(
 ): MergeSyncResult {
   const nextCategories = [...categories];
   const nextTransactions = [...transactions];
+  // Identity is the transaction id, which sync preserves. Two real expenses can
+  // share a calendar day and amount (and often an empty note); matching those
+  // fields dropped the second one and reported that nothing had changed.
+  // An id already stored is a record that was already synced, and stays skipped.
   const idSet = new Set(nextTransactions.map((t) => t.id));
-  const fuzzySet = new Set(nextTransactions.map((t) => fuzzyKey(t)));
 
   let added = 0;
   let skipped = 0;
@@ -58,11 +56,6 @@ export function mergeSyncPayload(
       continue;
     }
     if (idSet.has(row.id)) {
-      skipped++;
-      continue;
-    }
-    const fuzzy = fuzzyKey(row);
-    if (fuzzySet.has(fuzzy)) {
       skipped++;
       continue;
     }
@@ -95,7 +88,6 @@ export function mergeSyncPayload(
     };
     nextTransactions.push(tx);
     idSet.add(tx.id);
-    fuzzySet.add(fuzzyKey(tx));
     added++;
   }
 
