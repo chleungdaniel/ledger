@@ -19,6 +19,7 @@ import {
   putTransaction,
   setOpeningBalance,
 } from "../db/database";
+import { saveFxRates } from "../lib/import/fxSettings";
 import type { OpeningBalanceSetting } from "../lib/openingBalance";
 import { mergeSyncPayload, type SyncPayload } from "../lib/pwaSync";
 import { newId } from "../lib/format";
@@ -210,6 +211,9 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const importData = useCallback(
     async (backup: LedgerBackup) => {
       await importBackup(backup);
+      if (backup.fxRates) {
+        saveFxRates(backup.fxRates);
+      }
       await refresh();
     },
     [refresh],

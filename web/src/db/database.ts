@@ -4,6 +4,7 @@ import { isValidTransactionId } from "../lib/pwaSync/merge";
 import { newId } from "../lib/format";
 import type { OpeningBalanceSetting } from "../lib/openingBalance";
 import type { InboxImportItem } from "../lib/import/inboxTypes";
+import { loadFxRates } from "../lib/import/fxSettings";
 import type { Category, LedgerBackup, MonthlyBudget, Transaction } from "../types";
 
 const OPENING_BALANCE_META_KEY = "openingBalance";
@@ -240,6 +241,8 @@ export async function exportBackup(): Promise<LedgerBackup> {
     categories: data.categories,
     transactions: data.transactions,
     budgets: data.budgets,
+    openingBalance: data.openingBalance,
+    fxRates: loadFxRates(),
   };
 }
 
@@ -252,9 +255,20 @@ export async function importBackup(backup: LedgerBackup): Promise<void> {
   await tx.objectStore("categories").clear();
   await tx.objectStore("transactions").clear();
   await tx.objectStore("budgets").clear();
+  const budgets = backup.budgets ?? [];
   for (const c of backup.categories) await tx.objectStore("categories").put(c);
   for (const t of backup.transactions) await tx.objectStore("transactions").put(t);
-  for (const b of backup.budgets) await tx.objectStore("budgets").put(b);
+  for (const b of budgets) await tx.objectStore("budgets").put(b);
+
+  if (backup.openingBalance != null) {
+    await tx.objectStore("meta").put({
+      key: OPENING_BALANCE_META_KEY,
+      value: JSON.stringify(backup.openingBalance),
+    });
+  } else if (backup.openingBalance === null) {
+    await tx.objectStore("meta").delete(OPENING_BALANCE_META_KEY);
+  }
+
   await tx.objectStore("meta").put({ key: "seeded", value: "true" });
   await tx.done;
 }
