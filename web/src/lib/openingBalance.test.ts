@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   allTimeBalanceWithOpening,
   allTimeSummary,
+  monthBalanceTimeline,
   monthSummary,
 } from "./analytics";
 import {
@@ -53,6 +54,17 @@ describe("allTimeBalanceWithOpening", () => {
     const feb = monthSummary(transactions, 2026, 2);
     expect(feb.totalExpense).toBe(40);
     expect(feb.balance).toBe(-40);
+  });
+
+  it("adds opening balance to the all-time cumulative line, not the month bars", () => {
+    const withOpening = monthBalanceTimeline(transactions, 1000);
+    expect(withOpening[0].balance).toBe(100);
+    expect(withOpening[0].cumulativeBalance).toBe(1100);
+    const february = withOpening.find((point) => point.year === 2026 && point.month === 2);
+    expect(february?.balance).toBe(-40);
+    expect(february?.cumulativeBalance).toBe(1060);
+    expect(withOpening[withOpening.length - 1].cumulativeBalance).toBe(1060);
+    expect(monthBalanceTimeline(transactions)[0].cumulativeBalance).toBe(100);
   });
 });
 

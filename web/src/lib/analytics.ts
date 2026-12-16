@@ -195,6 +195,7 @@ function monthKey(year: number, month: number): string {
 /** Per-month 結餘 plus running cumulative total (chronological). */
 export function monthBalanceTimeline(
   transactions: Transaction[],
+  openingBalance = 0,
 ): MonthBalancePoint[] {
   const locale = "zh-Hant-HK";
   const buckets = new Map<string, { year: number; month: number; income: number; expense: number }>();
@@ -236,7 +237,7 @@ export function monthBalanceTimeline(
     }
   }
 
-  let cumulative = 0;
+  let cumulative = openingBalance;
   const points: MonthBalancePoint[] = [];
   for (const key of keys) {
     const row = buckets.get(key);

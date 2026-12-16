@@ -1,6 +1,7 @@
 import { bytesToBase64Url, base64UrlToBytes } from "./codec";
 import { browserGunzip, browserGzip } from "./gzipBrowser";
 import {
+  budgetRecordsFromBudgets,
   mergeSyncPayload,
   previewSyncPayload,
   recordsFromTransactions,
@@ -9,16 +10,17 @@ import {
 import type { OpeningBalanceSetting } from "../openingBalance";
 import type { SyncPayload } from "./types";
 import { PWA_SYNC_PREFIX } from "./types";
-import type { Category, Transaction } from "../../types";
+import type { Category, MonthlyBudget, Transaction } from "../../types";
 
 export {
   PWA_SYNC_PREFIX,
   mergeSyncPayload,
   previewSyncPayload,
   recordsFromTransactions,
+  budgetRecordsFromBudgets,
   isValidTransactionId,
 };
-export type { SyncPayload, SyncTransactionRecord } from "./types";
+export type { SyncPayload, SyncTransactionRecord, SyncBudgetRecord } from "./types";
 export { encodeSyncCode, decodeSyncCode } from "./codec";
 
 export function listUnsyncedTransactions(transactions: Transaction[]): Transaction[] {
@@ -30,6 +32,10 @@ export function buildSyncPayload(
   categories: Category[],
   unsynced: Transaction[],
   openingBalance?: OpeningBalanceSetting | null,
+  extras?: {
+    deletedTransactionIds?: string[];
+    budgets?: MonthlyBudget[];
+  },
 ): SyncPayload {
   const payload: SyncPayload = {
     v: 1,
@@ -45,6 +51,13 @@ export function buildSyncPayload(
       amount: openingBalance.amount,
       updatedAt: openingBalance.updatedAt,
     };
+  }
+  const deleted = (extras?.deletedTransactionIds ?? []).filter((id) =>
+    isValidTransactionId(id),
+  );
+  if (deleted.length > 0) payload.deletedTransactionIds = deleted;
+  if (extras?.budgets && extras.budgets.length > 0) {
+    payload.budgets = budgetRecordsFromBudgets(extras.budgets, categories);
   }
   return payload;
 }

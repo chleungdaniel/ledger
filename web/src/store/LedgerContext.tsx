@@ -8,16 +8,21 @@ import {
   type ReactNode,
 } from "react";
 import {
+  addSyncTombstones,
   deleteBudget,
   deleteCategory,
   deleteTransaction,
   exportBackup,
   importBackup,
+  listSyncTombstones,
   loadAllData,
+  markSyncTombstonesExported,
   putBudget,
   putCategory,
   putTransaction,
+  removeSyncTombstones,
   setOpeningBalance,
+  type SyncTombstone,
 } from "../db/database";
 import type { OpeningBalanceSetting } from "../lib/openingBalance";
 import { mergeSyncPayload, type SyncPayload } from "../lib/pwaSync";
@@ -36,6 +41,7 @@ interface LedgerState {
   transactions: Transaction[];
   budgets: MonthlyBudget[];
   openingBalance: OpeningBalanceSetting | null;
+  syncTombstones: SyncTombstone[];
   refresh: () => Promise<void>;
   setOpeningBalanceAmount: (amount: number | null) => Promise<void>;
   upsertTransaction: (
@@ -54,9 +60,14 @@ interface LedgerState {
   importData: (backup: LedgerBackup) => Promise<void>;
   markTransactionsPwaExported: (ids: string[]) => Promise<void>;
   removeTransactions: (ids: string[]) => Promise<void>;
+  markBudgetsPwaExported: (ids: string[]) => Promise<void>;
+  markTombstonesExported: (ids: string[]) => Promise<void>;
   mergePwaSync: (payload: SyncPayload) => Promise<{
     added: number;
+    updated: number;
+    deleted: number;
     skipped: number;
+    budgetsChanged: number;
     addedTransactionIds: string[];
     addedCategoryIds: string[];
   }>;
@@ -72,13 +83,18 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const [budgets, setBudgets] = useState<MonthlyBudget[]>([]);
   const [openingBalance, setOpeningBalanceState] =
     useState<OpeningBalanceSetting | null>(null);
+  const [syncTombstones, setSyncTombstones] = useState<SyncTombstone[]>([]);
 
   const refresh = useCallback(async () => {
-    const data = await loadAllData();
+    const [data, tombstones] = await Promise.all([
+      loadAllData(),
+      listSyncTombstones(),
+    ]);
     setCategories(data.categories);
     setTransactions(data.transactions);
     setBudgets(data.budgets);
     setOpeningBalanceState(data.openingBalance);
+    setSyncTombstones(tombstones);
     setLoading(false);
   }, []);
 
@@ -109,6 +125,13 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       const existing = input.id
         ? transactions.find((t) => t.id === input.id)
         : undefined;
+      const changed =
+        !existing ||
+        existing.amount !== input.amount ||
+        existing.type !== input.type ||
+        existing.categoryId !== input.categoryId ||
+        existing.date !== input.date ||
+        existing.note !== input.note;
       const tx: Transaction = {
         id: input.id ?? newId(),
         amount: input.amount,
@@ -117,10 +140,11 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
         date: input.date,
         note: input.note,
         createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-        pwaSyncExportedAt: existing?.pwaSyncExportedAt,
+        updatedAt: !existing || changed ? now : existing.updatedAt,
+        pwaSyncExportedAt: changed ? undefined : existing?.pwaSyncExportedAt,
       };
       await putTransaction(tx);
+      await removeSyncTombstones([tx.id]);
       await refresh();
     },
     [refresh, transactions],
@@ -129,6 +153,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const removeTransaction = useCallback(
     async (id: string) => {
       await deleteTransaction(id);
+      await addSyncTombstones([id]);
       await refresh();
     },
     [refresh],
@@ -183,13 +208,17 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
               b.month === input.month &&
               b.categoryId === input.categoryId,
           );
+      const now = new Date().toISOString();
+      const amountChanged = !existing || existing.amount !== input.amount;
       const budget: MonthlyBudget = {
         id: input.id ?? existing?.id ?? newId(),
         year: input.year,
         month: input.month,
         amount: input.amount,
         categoryId: input.categoryId,
-        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: amountChanged ? now : (existing?.updatedAt ?? existing?.createdAt ?? now),
+        pwaSyncExportedAt: amountChanged ? undefined : existing?.pwaSyncExportedAt,
       };
       await putBudget(budget);
       await refresh();
@@ -228,6 +257,27 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
     [refresh, transactions],
   );
 
+  const markBudgetsPwaExported = useCallback(
+    async (ids: string[]) => {
+      const stamp = new Date().toISOString();
+      const idSet = new Set(ids);
+      for (const budget of budgets) {
+        if (!idSet.has(budget.id)) continue;
+        await putBudget({ ...budget, pwaSyncExportedAt: stamp });
+      }
+      await refresh();
+    },
+    [budgets, refresh],
+  );
+
+  const markTombstonesExported = useCallback(
+    async (ids: string[]) => {
+      await markSyncTombstonesExported(ids);
+      await refresh();
+    },
+    [refresh],
+  );
+
   const removeTransactions = useCallback(
     async (ids: string[]) => {
       for (const id of ids) {
@@ -245,9 +295,10 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
         transactions,
         payload,
         openingBalance,
+        budgets,
       );
       const oldCatIds = new Set(categories.map((c) => c.id));
-      const oldTxIds = new Set(transactions.map((t) => t.id));
+      const oldTxById = new Map(transactions.map((t) => [t.id, t]));
       const addedCategoryIds: string[] = [];
       const addedTransactionIds: string[] = [];
       for (const c of result.categories) {
@@ -257,9 +308,41 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
         }
       }
       for (const t of result.transactions) {
-        if (!oldTxIds.has(t.id)) {
+        const previous = oldTxById.get(t.id);
+        if (!previous) {
           await putTransaction(t);
           addedTransactionIds.push(t.id);
+          continue;
+        }
+        const changed =
+          previous.amount !== t.amount ||
+          previous.type !== t.type ||
+          previous.categoryId !== t.categoryId ||
+          previous.date !== t.date ||
+          previous.note !== t.note ||
+          previous.updatedAt !== t.updatedAt;
+        if (changed) {
+          await putTransaction({
+            ...t,
+            pwaSyncExportedAt: new Date().toISOString(),
+          });
+        }
+      }
+      const keptIds = new Set(result.transactions.map((t) => t.id));
+      for (const previous of transactions) {
+        if (!keptIds.has(previous.id)) await deleteTransaction(previous.id);
+      }
+      const oldBudgetById = new Map(budgets.map((b) => [b.id, b]));
+      for (const budget of result.budgets) {
+        const previous = oldBudgetById.get(budget.id);
+        if (
+          !previous ||
+          previous.amount !== budget.amount ||
+          previous.updatedAt !== budget.updatedAt ||
+          previous.categoryId !== budget.categoryId ||
+          previous.pwaSyncExportedAt !== budget.pwaSyncExportedAt
+        ) {
+          await putBudget(budget);
         }
       }
       const mergedOb = result.openingBalance;
@@ -272,12 +355,15 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       await refresh();
       return {
         added: result.added,
+        updated: result.updated,
+        deleted: result.deleted,
         skipped: result.skipped,
+        budgetsChanged: result.budgetsChanged,
         addedTransactionIds,
         addedCategoryIds,
       };
     },
-    [categories, openingBalance, refresh, transactions],
+    [budgets, categories, openingBalance, refresh, transactions],
   );
 
   const undoPwaSyncMerge = useCallback(
@@ -303,6 +389,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       transactions,
       budgets,
       openingBalance,
+      syncTombstones,
       refresh,
       setOpeningBalanceAmount,
       upsertTransaction,
@@ -314,6 +401,8 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       exportData,
       importData,
       markTransactionsPwaExported,
+      markBudgetsPwaExported,
+      markTombstonesExported,
       removeTransactions,
       mergePwaSync,
       undoPwaSyncMerge,
@@ -324,6 +413,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       transactions,
       budgets,
       openingBalance,
+      syncTombstones,
       refresh,
       setOpeningBalanceAmount,
       upsertTransaction,
@@ -335,6 +425,8 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       exportData,
       importData,
       markTransactionsPwaExported,
+      markBudgetsPwaExported,
+      markTombstonesExported,
       removeTransactions,
       mergePwaSync,
       undoPwaSyncMerge,

@@ -32,8 +32,12 @@ export function PwaSyncControls({
   const {
     categories,
     transactions,
+    budgets,
     openingBalance,
+    syncTombstones,
     markTransactionsPwaExported,
+    markBudgetsPwaExported,
+    markTombstonesExported,
     mergePwaSync,
     undoPwaSyncMerge,
   } = useLedger();
@@ -59,9 +63,19 @@ export function PwaSyncControls({
     () => listUnsyncedTransactions(transactions),
     [transactions],
   );
+  const pendingDeletes = useMemo(
+    () => syncTombstones.filter((row) => !row.exportedAt),
+    [syncTombstones],
+  );
+  const pendingBudgets = useMemo(
+    () => budgets.filter((budget) => !budget.pwaSyncExportedAt),
+    [budgets],
+  );
+  const hasPendingSync =
+    unsynced.length > 0 || pendingDeletes.length > 0 || pendingBudgets.length > 0;
 
   const showSafariCard =
-    variant === "safari-card" && isInBrowserTab() && unsynced.length > 0;
+    variant === "safari-card" && isInBrowserTab() && hasPendingSync;
   const showImport = variant === "import" && (isStandalonePwa() || isInBrowserTab());
 
   const dismissToast = useCallback(() => {
@@ -84,7 +98,9 @@ export function PwaSyncControls({
 
   const copyAndMark = useCallback(
     async (toExport: typeof unsynced) => {
-      if (toExport.length === 0) return;
+      if (toExport.length === 0 && pendingDeletes.length === 0 && budgets.length === 0) {
+        return;
+      }
       setBusy(true);
       try {
         await copySyncCodeForTransactions(
@@ -93,7 +109,17 @@ export function PwaSyncControls({
           toExport,
           markTransactionsPwaExported,
           openingBalance,
+          {
+            deletedTransactionIds: pendingDeletes.map((row) => row.id),
+            budgets,
+          },
         );
+        if (budgets.length > 0) {
+          await markBudgetsPwaExported(budgets.map((budget) => budget.id));
+        }
+        if (pendingDeletes.length > 0) {
+          await markTombstonesExported(pendingDeletes.map((row) => row.id));
+        }
         setToast("export");
         setToastDetail("");
         onDeepLinkToastDismiss?.();
@@ -105,16 +131,22 @@ export function PwaSyncControls({
       }
     },
     [
+      budgets,
       categories,
+      markBudgetsPwaExported,
+      markTombstonesExported,
       markTransactionsPwaExported,
       onDeepLinkToastDismiss,
       openingBalance,
+      pendingDeletes,
       transactions,
     ],
   );
 
   async function recopyAll() {
-    if (transactions.length === 0) return;
+    if (transactions.length === 0 && syncTombstones.length === 0 && budgets.length === 0) {
+      return;
+    }
     setBusy(true);
     try {
       const payload = buildSyncPayload(
@@ -122,9 +154,19 @@ export function PwaSyncControls({
         categories,
         transactions,
         openingBalance,
+        {
+          deletedTransactionIds: syncTombstones.map((row) => row.id),
+          budgets,
+        },
       );
       const code = await encodeSyncPayloadAsync(payload);
       await navigator.clipboard.writeText(code);
+      if (budgets.length > 0) {
+        await markBudgetsPwaExported(budgets.map((budget) => budget.id));
+      }
+      if (syncTombstones.length > 0) {
+        await markTombstonesExported(syncTombstones.map((row) => row.id));
+      }
       setToast("export");
       setToastDetail("");
     } catch {
@@ -149,10 +191,19 @@ export function PwaSyncControls({
     setPendingPayload(null);
     setPasteText("");
     setToast("import");
+    const extras =
+      result.updated > 0 || result.deleted > 0 || result.budgetsChanged > 0;
+    const parts: string[] = [];
+    if (result.added > 0) parts.push(`${result.added} 筆新增`);
+    if (result.updated > 0) parts.push(`${result.updated} 筆更新`);
+    if (result.deleted > 0) parts.push(`${result.deleted} 筆刪除`);
+    if (result.budgetsChanged > 0) parts.push(`${result.budgetsChanged} 項預算`);
     setToastDetail(
-      result.added > 0
-        ? `已同步 ${result.added} 筆（略過 ${result.skipped} 筆重複）`
-        : `沒有新交易（${result.skipped} 筆重複）`,
+      extras
+        ? `已同步 ${parts.join("、")}（略過 ${result.skipped} 筆）`
+        : result.added > 0
+          ? `已同步 ${result.added} 筆（略過 ${result.skipped} 筆重複）`
+          : `沒有新交易（${result.skipped} 筆重複）`,
     );
     return result;
   }
@@ -243,7 +294,11 @@ export function PwaSyncControls({
           <div className="sync-card sync-card--compact">
             <p className="sync-card__compact-text">
               <span className="sync-card__icon" aria-hidden>⇄</span>
-              <strong>{unsynced.length}</strong> 筆未同步
+              <PendingSyncSummary
+                transactions={unsynced.length}
+                deletes={pendingDeletes.length}
+                budgets={pendingBudgets.length}
+              />
             </p>
             <button
               type="button"
@@ -258,7 +313,12 @@ export function PwaSyncControls({
               type="button"
               className="sync-card__compact-link"
               data-testid="pwa-sync-recopy-all"
-              disabled={busy || transactions.length === 0}
+              disabled={
+                busy ||
+                (transactions.length === 0 &&
+                  syncTombstones.length === 0 &&
+                  budgets.length === 0)
+              }
               onClick={() => void recopyAll()}
               aria-label="重新複製全部"
             >
@@ -280,6 +340,17 @@ export function PwaSyncControls({
             <span className="sync-import-btn__icon" aria-hidden>⇄</span>
             同步
           </button>
+          {hasPendingSync && (
+            <button
+              type="button"
+              className="btn-text btn-text--primary"
+              data-testid="pwa-sync-export-pending"
+              disabled={busy}
+              onClick={() => void copyAndMark(unsynced)}
+            >
+              複製同步碼
+            </button>
+          )}
           {lastSyncLabel && isStandalonePwa() && (
             <p className="sync-import-meta muted" data-testid="pwa-sync-last">
               {lastSyncLabel}
@@ -364,6 +435,22 @@ export function PwaSyncControls({
       {toastLayer}
     </>
   );
+}
+
+function PendingSyncSummary({
+  transactions,
+  deletes,
+  budgets,
+}: {
+  transactions: number;
+  deletes: number;
+  budgets: number;
+}) {
+  const parts: string[] = [];
+  if (transactions > 0) parts.push(`${transactions} 筆未同步`);
+  if (deletes > 0) parts.push(`${deletes} 筆待刪除`);
+  if (budgets > 0) parts.push(`${budgets} 項預算`);
+  return <strong>{parts.join("、")}</strong>;
 }
 
 function PwaSyncToastLayer({

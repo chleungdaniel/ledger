@@ -7,6 +7,7 @@ import {
   monthSummary,
   totalBudgetForMonth,
 } from "../lib/analytics";
+import { budgetsInMonth, previousYearMonth } from "../lib/budgetCarry";
 import { formatMonthYear, parseAmount } from "../lib/format";
 import { useLedger } from "../store/LedgerContext";
 import type { Category, MonthlyBudget } from "../types";
@@ -21,6 +22,9 @@ export function BudgetPage() {
   const [editor, setEditor] = useState<
     { kind: "total" } | { kind: "category"; category: Category } | null
   >(null);
+  const [copyConfirm, setCopyConfirm] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   const [y, m] = monthDate.split("-").map(Number);
   const year = y;
@@ -46,6 +50,49 @@ export function BudgetPage() {
     () => expenseByCategory(transactions, categories, budgets, year, month),
     [transactions, categories, budgets, year, month],
   );
+  const previous = previousYearMonth(year, month);
+  const previousBudgets = useMemo(
+    () => budgetsInMonth(budgets, previous.year, previous.month),
+    [budgets, previous.year, previous.month],
+  );
+  const currentBudgets = useMemo(
+    () => budgetsInMonth(budgets, year, month),
+    [budgets, year, month],
+  );
+
+  async function applyCopy() {
+    setCopying(true);
+    setCopyConfirm(false);
+    try {
+      for (const row of currentBudgets) {
+        await removeBudget(row.id);
+      }
+      for (const row of previousBudgets) {
+        await upsertBudget({
+          year,
+          month,
+          amount: row.amount,
+          categoryId: row.categoryId,
+        });
+      }
+      setCopyMessage("已沿用上月預算");
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  function requestCopy() {
+    setCopyMessage(null);
+    if (previousBudgets.length === 0) {
+      setCopyMessage("上月沒有預算");
+      return;
+    }
+    if (currentBudgets.length > 0) {
+      setCopyConfirm(true);
+      return;
+    }
+    void applyCopy();
+  }
 
   if (editor) {
     const existing: MonthlyBudget | undefined =
@@ -95,10 +142,52 @@ export function BudgetPage() {
         <input
           type="month"
           value={monthDate}
-          onChange={(e) => setMonthDate(e.target.value)}
+          onChange={(e) => {
+            setMonthDate(e.target.value);
+            setCopyConfirm(false);
+            setCopyMessage(null);
+          }}
           data-testid="budget-month"
         />
       </label>
+
+      <div className="pad-horizontal">
+        <button
+          type="button"
+          className="btn-secondary"
+          data-testid="budget-copy-previous"
+          disabled={copying}
+          onClick={requestCopy}
+        >
+          沿用上月
+        </button>
+        {copyMessage && (
+          <p className="hint" role="status" data-testid="budget-copy-message">{copyMessage}</p>
+        )}
+        {copyConfirm && (
+          <div className="card" role="dialog" data-testid="budget-copy-confirm">
+            <p>這個月已有預算。沿用上月會取代這個月的預算。</p>
+            <div className="opening-balance__actions">
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="budget-copy-confirm-yes"
+                disabled={copying}
+                onClick={() => void applyCopy()}
+              >
+                取代
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setCopyConfirm(false)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <section className="section">
         <h2>總預算</h2>
