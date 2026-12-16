@@ -30,6 +30,15 @@ export interface MonthlyBudget {
   amount: number;
   categoryId: string | null;
   createdAt: string;
+  /** Newer value wins when a sync code carries this budget. */
+  updatedAt?: string;
+  /** Set after this budget was included in a copied sync code. */
+  pwaSyncExportedAt?: string;
+}
+
+export interface BackupOpeningBalance {
+  amount: number;
+  updatedAt: string;
 }
 
 export interface LedgerBackup {
@@ -38,6 +47,11 @@ export interface LedgerBackup {
   categories: Category[];
   transactions: Transaction[];
   budgets: MonthlyBudget[];
+  /**
+   * Omitted by backups exported before this field existed.
+   * Null means the export had no opening balance.
+   */
+  openingBalance?: BackupOpeningBalance | null;
 }
 
 export const TRANSACTION_TYPE_LABEL: Record<TransactionType, string> = {

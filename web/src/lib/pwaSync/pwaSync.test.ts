@@ -4,9 +4,10 @@ import { decodeSyncCode, encodeSyncCode, type GzipFn, type GunzipFn } from "./co
 /** Identity codec for unit tests (browser e2e covers real gzip). */
 const testGzip: GzipFn = (json) => new TextEncoder().encode(json);
 const testGunzip: GunzipFn = (bytes) => new TextDecoder().decode(bytes);
+import { buildSyncPayload } from "./index";
 import { mergeSyncPayload, recordsFromTransactions } from "./merge";
 import type { SyncPayload } from "./types";
-import type { Category, Transaction } from "../../types";
+import type { Category, MonthlyBudget, Transaction } from "../../types";
 
 const sampleCategories: Category[] = [
   {
@@ -136,5 +137,206 @@ describe("pwaSync merge", () => {
     const code = encodeSyncCode(payload, testGzip);
     const decoded = decodeSyncCode(code, testGunzip);
     expect(decoded.openingBalance?.amount).toBe(95232.4);
+  });
+
+  it("replaces an existing id when updatedAt is newer and keeps the same-day twin", () => {
+    const transport: Category = {
+      ...sampleCategories[0],
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "交通",
+    };
+    const twin: Transaction = {
+      ...sampleTx,
+      id: "33333333-3333-4333-8333-333333333333",
+      note: "Coffee",
+    };
+    const edited: Transaction = {
+      ...sampleTx,
+      amount: 99,
+      note: "Tea",
+      type: "expense",
+      categoryId: transport.id,
+      date: "2026-03-04T08:00:00.000Z",
+      updatedAt: "2026-03-05T00:00:00.000Z",
+    };
+    const payload: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-06T00:00:00.000Z",
+      transactions: recordsFromTransactions(
+        [edited],
+        [...sampleCategories, transport],
+        [edited.id],
+      ),
+    };
+    const result = mergeSyncPayload(sampleCategories, [sampleTx, twin], payload);
+    expect(result.updated).toBe(1);
+    expect(result.added).toBe(0);
+    expect(result.deleted).toBe(0);
+    expect(result.transactions).toHaveLength(2);
+    const updated = result.transactions.find((t) => t.id === sampleTx.id);
+    expect(updated?.amount).toBe(99);
+    expect(updated?.note).toBe("Tea");
+    expect(updated?.date).toBe("2026-03-04T08:00:00.000Z");
+    const kept = result.transactions.find((t) => t.id === twin.id);
+    expect(kept?.amount).toBe(42);
+    expect(kept?.note).toBe("Coffee");
+  });
+
+  it("does not replace an id when updatedAt is older", () => {
+    const older: Transaction = {
+      ...sampleTx,
+      amount: 1,
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    };
+    const result = mergeSyncPayload(sampleCategories, [sampleTx], payloadFromTx(older));
+    expect(result.updated).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.transactions[0].amount).toBe(42);
+  });
+
+  it("deletes only the tombstoned id", () => {
+    const twin: Transaction = {
+      ...sampleTx,
+      id: "33333333-3333-4333-8333-333333333333",
+    };
+    const payload: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-06T00:00:00.000Z",
+      transactions: [],
+      deletedTransactionIds: [sampleTx.id],
+    };
+    const result = mergeSyncPayload(sampleCategories, [sampleTx, twin], payload);
+    expect(result.deleted).toBe(1);
+    expect(result.transactions.map((t) => t.id)).toEqual([twin.id]);
+    expect(result.transactions[0].amount).toBe(sampleTx.amount);
+  });
+
+  it("imports an old code that has no tombstones or budgets", () => {
+    const twin: Transaction = {
+      ...sampleTx,
+      id: "33333333-3333-4333-8333-333333333333",
+    };
+    const legacy: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-02T00:00:00.000Z",
+      transactions: recordsFromTransactions([sampleTx], sampleCategories, [sampleTx.id]),
+    };
+    const code = encodeSyncCode(legacy, testGzip);
+    const decoded = decodeSyncCode(code, testGunzip);
+    expect(decoded.deletedTransactionIds).toBeUndefined();
+    expect(decoded.budgets).toBeUndefined();
+    const localBudget: MonthlyBudget = {
+      id: "55555555-5555-4555-8555-555555555555",
+      year: 2026,
+      month: 3,
+      amount: 100,
+      categoryId: null,
+      createdAt: "2026-03-01T00:00:00.000Z",
+      updatedAt: "2026-03-01T00:00:00.000Z",
+    };
+    const result = mergeSyncPayload(
+      sampleCategories,
+      [sampleTx, twin],
+      decoded,
+      null,
+      [localBudget],
+    );
+    expect(result.added).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.deleted).toBe(0);
+    expect(result.transactions).toHaveLength(2);
+    expect(result.budgets).toEqual([localBudget]);
+    expect(result.budgetsChanged).toBe(0);
+  });
+
+  it("keeps the newer budget and adds a missing one", () => {
+    const localTotal: MonthlyBudget = {
+      id: "55555555-5555-4555-8555-555555555555",
+      year: 2026,
+      month: 3,
+      amount: 100,
+      categoryId: null,
+      createdAt: "2026-03-01T00:00:00.000Z",
+      updatedAt: "2026-03-08T00:00:00.000Z",
+    };
+    const olderPayload: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-02T00:00:00.000Z",
+      transactions: [],
+      budgets: [
+        {
+          year: 2026,
+          month: 3,
+          amount: 50,
+          categoryName: null,
+          categoryType: null,
+          updatedAt: "2026-03-01T00:00:00.000Z",
+        },
+      ],
+    };
+    const kept = mergeSyncPayload([], [], olderPayload, null, [localTotal]);
+    expect(kept.budgetsChanged).toBe(0);
+    expect(kept.budgets[0].amount).toBe(100);
+
+    const newerPayload: SyncPayload = {
+      v: 1,
+      exportedAt: "2026-03-12T00:00:00.000Z",
+      transactions: [],
+      budgets: [
+        {
+          year: 2026,
+          month: 3,
+          amount: 200,
+          categoryName: null,
+          categoryType: null,
+          updatedAt: "2026-03-11T00:00:00.000Z",
+        },
+        {
+          year: 2026,
+          month: 3,
+          amount: 80,
+          categoryName: "飲食",
+          categoryType: "expense",
+          updatedAt: "2026-03-11T00:00:00.000Z",
+        },
+      ],
+    };
+    const merged = mergeSyncPayload(sampleCategories, [], newerPayload, null, [localTotal]);
+    expect(merged.budgetsChanged).toBe(2);
+    const total = merged.budgets.find((b) => b.categoryId === null);
+    expect(total?.amount).toBe(200);
+    const food = merged.budgets.find((b) => b.categoryId !== null);
+    expect(food?.amount).toBe(80);
+    expect(merged.categories.some((c) => c.name === "飲食")).toBe(true);
+  });
+
+  it("round-trips tombstones and budgets in a sync code", () => {
+    const payload = buildSyncPayload(
+      [sampleTx],
+      sampleCategories,
+      [sampleTx],
+      null,
+      {
+        deletedTransactionIds: ["33333333-3333-4333-8333-333333333333"],
+        budgets: [
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            year: 2026,
+            month: 3,
+            amount: 200,
+            categoryId: sampleCategories[0].id,
+            createdAt: "2026-03-01T00:00:00.000Z",
+            updatedAt: "2026-03-11T00:00:00.000Z",
+          },
+        ],
+      },
+    );
+    const decoded = decodeSyncCode(encodeSyncCode(payload, testGzip), testGunzip);
+    expect(decoded.deletedTransactionIds).toEqual([
+      "33333333-3333-4333-8333-333333333333",
+    ]);
+    expect(decoded.budgets?.[0].categoryName).toBe("飲食");
+    expect(decoded.budgets?.[0].amount).toBe(200);
+    expect(decoded.transactions[0].id).toBe(sampleTx.id);
   });
 });

@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { CategoryIcon } from "../components/CategoryIcon";
 import {
+  allTimeBalanceWithOpening,
   expenseByCategory,
   expenseByCategoryAllTime,
   monthBalanceTimeline,
@@ -24,6 +25,7 @@ import {
   summaryFromTransactions,
   transactionsInYear,
 } from "../lib/analytics";
+import { openingBalanceAmount } from "../lib/openingBalance";
 import {
   chartCumulativeLineColor,
   chartExpenseColor,
@@ -44,7 +46,8 @@ interface ReportsPageProps {
 
 export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
   const chartUid = useId().replace(/:/g, "");
-  const { categories, transactions, budgets } = useLedger();
+  const { categories, transactions, budgets, openingBalance } = useLedger();
+  const openingAmount = openingBalanceAmount(openingBalance);
   const [monthDate, setMonthDate] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -84,9 +87,13 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
   }, [transactions, categories, budgets, period, y, m, reportYear]);
 
   const timeline = useMemo(
-    () => monthBalanceTimeline(scopedTransactions),
-    [scopedTransactions],
+    () => monthBalanceTimeline(scopedTransactions, period === "all" ? openingAmount : 0),
+    [scopedTransactions, period, openingAmount],
   );
+  const displayBalance =
+    period === "all"
+      ? allTimeBalanceWithOpening(transactions, openingAmount)
+      : summary.balance;
 
   const incomeGradId = `incomeGrad-${chartUid}`;
   const expenseGradId = `expenseGrad-${chartUid}`;
@@ -231,13 +238,18 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
             <div>
               <span>{balanceLabel}</span>
               <strong
-                className={summary.balance >= 0 ? "income" : "over"}
+                className={displayBalance >= 0 ? "income" : "over"}
                 data-testid="report-summary-balance"
               >
-                {formatCurrency(summary.balance, true)}
+                {formatCurrency(displayBalance, true)}
               </strong>
             </div>
           </div>
+          {period === "all" && openingAmount > 0 && (
+            <p className="hint" data-testid="report-opening-balance-note">
+              含期初結餘 {formatCurrency(openingAmount)}
+            </p>
+          )}
           <div className="chart-legend chart-legend--inline">
             <span><i className="chart-swatch" style={{ background: chartIncomeColor() }} />收入</span>
             <span><i className="chart-swatch" style={{ background: chartExpenseColor() }} />支出</span>
@@ -434,7 +446,17 @@ export function ReportsPage({ period, onPeriodChange }: ReportsPageProps) {
                     <span className="chart-swatch chart-swatch--row" style={{ background: swatch }} />
                     <CategoryIcon name={item.category.iconName} size="sm" />
                     <span>{item.category.name}</span>
-                    <span className="muted tabular">{formatCurrency(item.spent)}</span>
+                    <span className="muted tabular">
+                      <span className={period === "month" && item.budget != null && item.spent > item.budget ? "over" : undefined}>
+                        {formatCurrency(item.spent)}
+                      </span>
+                      {period === "month" && item.budget != null && (
+                        <span data-testid={`report-cat-budget-${item.category.name}`}>
+                          {" / "}
+                          {formatCurrency(item.budget)}
+                        </span>
+                      )}
+                    </span>
                   </div>
                 );
               })}

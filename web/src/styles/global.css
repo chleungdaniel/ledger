@@ -2002,6 +2002,20 @@ body {
   text-align: right;
 }
 
+.hk-search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--hk-outline);
+  border-radius: 12px;
+  background: var(--hk-surface);
+  color: var(--text);
+  font-size: 16px;
+}
+
 .hk-day-list {
   display: flex;
   flex-direction: column;

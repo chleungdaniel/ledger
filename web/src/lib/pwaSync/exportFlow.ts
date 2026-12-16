@@ -1,5 +1,5 @@
 import type { OpeningBalanceSetting } from "../openingBalance";
-import type { Category, Transaction } from "../../types";
+import type { Category, MonthlyBudget, Transaction } from "../../types";
 import { buildSyncPayload, encodeSyncPayloadAsync } from "./index";
 
 export async function copySyncCodeForTransactions(
@@ -8,15 +8,22 @@ export async function copySyncCodeForTransactions(
   toExport: Transaction[],
   markExported: (ids: string[]) => Promise<void>,
   openingBalance?: OpeningBalanceSetting | null,
+  extras?: {
+    deletedTransactionIds?: string[];
+    budgets?: MonthlyBudget[];
+  },
 ): Promise<void> {
-  if (toExport.length === 0) return;
+  const deleted = extras?.deletedTransactionIds ?? [];
+  const budgets = extras?.budgets ?? [];
+  if (toExport.length === 0 && deleted.length === 0 && budgets.length === 0) return;
   const payload = buildSyncPayload(
     allTransactions,
     categories,
     toExport,
     openingBalance,
+    extras,
   );
   const code = await encodeSyncPayloadAsync(payload);
   await navigator.clipboard.writeText(code);
-  await markExported(toExport.map((t) => t.id));
+  if (toExport.length > 0) await markExported(toExport.map((t) => t.id));
 }

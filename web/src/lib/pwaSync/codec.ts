@@ -41,5 +41,11 @@ export function decodeSyncCode(code: string, gunzip: GunzipFn): SyncPayload {
   if (parsed.v !== 1 || !Array.isArray(parsed.transactions)) {
     throw new Error("invalid_sync_payload");
   }
+  if (parsed.deletedTransactionIds != null && !Array.isArray(parsed.deletedTransactionIds)) {
+    delete parsed.deletedTransactionIds;
+  }
+  if (parsed.budgets != null && !Array.isArray(parsed.budgets)) {
+    delete parsed.budgets;
+  }
   return parsed;
 }

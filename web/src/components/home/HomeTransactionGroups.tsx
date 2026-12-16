@@ -13,6 +13,8 @@ interface HomeTransactionGroupsProps {
   hideAmounts: boolean;
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
+  emptyTitle?: string;
+  emptyHint?: string;
 }
 
 export function HomeTransactionGroups({
@@ -21,12 +23,14 @@ export function HomeTransactionGroups({
   hideAmounts,
   onEdit,
   onDelete,
+  emptyTitle,
+  emptyHint,
 }: HomeTransactionGroupsProps) {
   if (groups.length === 0) {
     return (
       <div className="hk-empty" data-testid="home-empty">
-        <p>尚無交易</p>
-        <p className="muted">點下方 ＋ 記錄第一筆。</p>
+        <p>{emptyTitle ?? "尚無交易"}</p>
+        <p className="muted">{emptyHint ?? "點下方 ＋ 記錄第一筆。"}</p>
       </div>
     );
   }

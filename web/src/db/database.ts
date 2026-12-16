@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { createSeedCategories, V2_CATEGORY_MIGRATIONS } from "../data/seed";
+import { openingBalanceAfterBackupImport } from "../lib/backup";
 import { isValidTransactionId } from "../lib/pwaSync/merge";
 import { newId } from "../lib/format";
 import type { OpeningBalanceSetting } from "../lib/openingBalance";
@@ -8,6 +9,13 @@ import type { Category, LedgerBackup, MonthlyBudget, Transaction } from "../type
 
 const OPENING_BALANCE_META_KEY = "openingBalance";
 const INBOX_AUTO_CONFIRM_META_KEY = "importInboxAutoConfirm";
+const SYNC_TOMBSTONE_META_KEY = "syncTombstones";
+
+export interface SyncTombstone {
+  id: string;
+  deletedAt: string;
+  exportedAt?: string;
+}
 
 interface LedgerDB extends DBSchema {
   categories: {
@@ -240,10 +248,13 @@ export async function exportBackup(): Promise<LedgerBackup> {
     categories: data.categories,
     transactions: data.transactions,
     budgets: data.budgets,
+    openingBalance: data.openingBalance,
   };
 }
 
 export async function importBackup(backup: LedgerBackup): Promise<void> {
+  const localOpening = await getOpeningBalance();
+  const nextOpening = openingBalanceAfterBackupImport(localOpening, backup);
   const db = await getDb();
   const tx = db.transaction(
     ["categories", "transactions", "budgets", "meta"],
@@ -256,5 +267,77 @@ export async function importBackup(backup: LedgerBackup): Promise<void> {
   for (const t of backup.transactions) await tx.objectStore("transactions").put(t);
   for (const b of backup.budgets) await tx.objectStore("budgets").put(b);
   await tx.objectStore("meta").put({ key: "seeded", value: "true" });
+  // importInbox is a different store and stays. Tombstones would delete restored rows.
+  await tx.objectStore("meta").delete(SYNC_TOMBSTONE_META_KEY);
+  if (Object.prototype.hasOwnProperty.call(backup, "openingBalance")) {
+    if (nextOpening) {
+      await tx.objectStore("meta").put({
+        key: OPENING_BALANCE_META_KEY,
+        value: JSON.stringify(nextOpening),
+      });
+    } else {
+      await tx.objectStore("meta").delete(OPENING_BALANCE_META_KEY);
+    }
+  }
   await tx.done;
+}
+
+function parseTombstones(raw: string | undefined): SyncTombstone[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as SyncTombstone[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((row) => row && isValidTransactionId(row.id) && row.deletedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function listSyncTombstones(): Promise<SyncTombstone[]> {
+  const db = await getDb();
+  const row = await db.get("meta", SYNC_TOMBSTONE_META_KEY);
+  return parseTombstones(row?.value);
+}
+
+async function writeSyncTombstones(rows: SyncTombstone[]): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", {
+    key: SYNC_TOMBSTONE_META_KEY,
+    value: JSON.stringify(rows),
+  });
+}
+
+export async function addSyncTombstones(ids: string[], deletedAt = new Date().toISOString()): Promise<void> {
+  const valid = ids.filter((id) => isValidTransactionId(id));
+  if (valid.length === 0) return;
+  const rows = await listSyncTombstones();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const id of valid) {
+    byId.set(id, { id, deletedAt });
+  }
+  await writeSyncTombstones([...byId.values()]);
+}
+
+export async function removeSyncTombstones(ids: string[]): Promise<void> {
+  const drop = new Set(ids);
+  const rows = await listSyncTombstones();
+  const next = rows.filter((row) => !drop.has(row.id));
+  if (next.length === rows.length) return;
+  await writeSyncTombstones(next);
+}
+
+export async function markSyncTombstonesExported(
+  ids: string[],
+  exportedAt = new Date().toISOString(),
+): Promise<void> {
+  const mark = new Set(ids);
+  const rows = await listSyncTombstones();
+  let changed = false;
+  const next = rows.map((row) => {
+    if (!mark.has(row.id) || row.exportedAt) return row;
+    changed = true;
+    return { ...row, exportedAt };
+  });
+  if (!changed) return;
+  await writeSyncTombstones(next);
 }

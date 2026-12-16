@@ -17,6 +17,7 @@ import {
   periodPickerLabel,
   type HomeScope,
 } from "../lib/homeScope";
+import { filterTransactionsByQuery } from "../lib/homeSearch";
 import { formatCurrency, yearMonthFromDate } from "../lib/format";
 import {
   HomeChartCarousel,
@@ -66,6 +67,7 @@ export function HomePage({
   const [periodOpen, setPeriodOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
+  const [search, setSearch] = useState("");
   const [carouselSummaryScope, setCarouselSummaryScope] =
     useState<CarouselSummaryScope>("month");
   const [undoTx, setUndoTx] = useState<Transaction | null>(null);
@@ -145,7 +147,12 @@ export function HomePage({
     if (scope === "all") setCarouselSummaryScope("all");
   }, [scope]);
 
-  const dayGroups = useMemo(() => groupTransactionsByDay(scopedTxs), [scopedTxs]);
+  const visibleTxs = useMemo(
+    () => filterTransactionsByQuery(scopedTxs, categories, search),
+    [scopedTxs, categories, search],
+  );
+  const dayGroups = useMemo(() => groupTransactionsByDay(visibleTxs), [visibleTxs]);
+  const searchActive = search.trim().length > 0;
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -292,12 +299,23 @@ export function HomePage({
               />
             </div>
             <div className="duo-split__list">
+              <input
+                type="search"
+                className="hk-search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜尋備註、分類或金額"
+                aria-label="搜尋交易"
+                data-testid="home-search"
+              />
               <HomeTransactionGroups
                 groups={dayGroups}
                 categoryMap={categoryMap}
                 hideAmounts={hideAmounts}
                 onEdit={setEditing}
                 onDelete={(tx) => void handleDelete(tx)}
+                emptyTitle={searchActive ? "找不到符合的交易" : undefined}
+                emptyHint={searchActive ? "試試其他備註、分類或金額。" : undefined}
               />
             </div>
           </div>

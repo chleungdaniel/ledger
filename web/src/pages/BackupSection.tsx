@@ -6,6 +6,7 @@ export function BackupSection() {
   const { exportData, importData } = useLedger();
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState<LedgerBackup | null>(null);
 
   async function handleExport() {
     const data = await exportData();
@@ -25,14 +26,21 @@ export function BackupSection() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as LedgerBackup;
-      if (parsed.version !== 1 || !parsed.categories || !parsed.transactions) {
+      if (parsed.version !== 1 || !parsed.categories || !parsed.transactions || !parsed.budgets) {
         throw new Error("invalid");
       }
-      await importData(parsed);
-      setMessage("已還原備份資料。");
+      setMessage(null);
+      setPending(parsed);
     } catch {
       setMessage("無法讀取備份檔，請確認格式正確。");
     }
+  }
+
+  async function confirmImport() {
+    if (!pending) return;
+    await importData(pending);
+    setPending(null);
+    setMessage("已還原備份資料。");
   }
 
   return (
@@ -66,6 +74,29 @@ export function BackupSection() {
         />
         {message && <p className="hint" role="status">{message}</p>}
       </div>
+      {pending && (
+        <div className="sync-sheet" role="dialog" aria-modal="true" data-testid="backup-import-confirm">
+          <div className="sync-sheet__panel">
+            <h2>確認匯入</h2>
+            <p>
+              匯入會取代此裝置上的分類、交易與預算。備份裡若有期初結餘會一併還原；舊備份沒有這個欄位時，會保留目前的期初結餘。匯入紀錄不會被清除。
+            </p>
+            <div className="sync-sheet__actions">
+              <button type="button" className="btn-text" onClick={() => setPending(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="backup-import-confirm-yes"
+                onClick={() => void confirmImport()}
+              >
+                確認匯入
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
