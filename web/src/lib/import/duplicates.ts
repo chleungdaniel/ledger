@@ -110,10 +110,20 @@ export function repeatedScreenshotBatchIndices(candidates: ImportCandidate[]): S
 export function markDuplicates(
   candidates: ImportCandidate[],
   existing: Transaction[],
+  options?: { skipLedgerAmountDupForOctopusMonthly?: boolean },
 ): ImportCandidate[] {
   const batchPhotoDup = repeatedScreenshotBatchIndices(candidates);
 
   return candidates.map((c, index) => {
+    if (c.octopusMonthlyKey && options?.skipLedgerAmountDupForOctopusMonthly) {
+      const batchDup = batchPhotoDup.has(index);
+      return {
+        ...c,
+        isDuplicate: batchDup,
+        duplicateSource: batchDup ? "batch" : undefined,
+        selected: batchDup ? false : c.selected,
+      };
+    }
     const fields = candidateFields(c);
     const ledgerDup = existing.some((t) => importRecordsMatch(transactionFields(t), fields));
     const batchDup = batchPhotoDup.has(index);

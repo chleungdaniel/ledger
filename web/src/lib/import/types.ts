@@ -18,6 +18,10 @@ export interface ImportCandidate {
   /** OCR amount unreadable — row shown unchecked for manual fix. */
   amountInvalid?: boolean;
   parseWarning?: string;
+  /** Octopus app monthly summary dedup key (YYYY-MM:category). */
+  octopusMonthlyKey?: string;
+  /** Update existing monthly summary row when totals change. */
+  replaceTransactionId?: string;
 }
 
 export interface FxRates {

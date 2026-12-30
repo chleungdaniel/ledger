@@ -4,6 +4,11 @@ import {
   parseLocalDateTimeInputToIso,
 } from "../lib/datetime";
 import { markDuplicates } from "../lib/import/duplicates";
+import {
+  markOctopusMonthlySummaryDuplicates,
+  octopusMonthlyDoubleCountWarning,
+  yearMonthFromOctopusSummaryCandidates,
+} from "../lib/import/octopusMonthlyDuplicates";
 import { loadFxRates, saveFxRates } from "../lib/import/fxSettings";
 import { recognizeImageFiles } from "../lib/import/ocr";
 import {
@@ -27,6 +32,7 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
   const [candidates, setCandidates] = useState<ImportCandidate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [fxTwd, setFxTwd] = useState(() => String(loadFxRates().TWD));
+  const [doubleCountWarning, setDoubleCountWarning] = useState<string | null>(null);
 
   const applySuggestions = useCallback(
     (rows: ImportCandidate[]) => {
@@ -36,7 +42,12 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
           r.categoryId ??
           suggestCategoryId(r.merchant, r.note, r.type, categories, transactions),
       }));
-      return markDuplicates(withCats, transactions);
+      const monthlyDeduped = markOctopusMonthlySummaryDuplicates(withCats, transactions);
+      const ym = yearMonthFromOctopusSummaryCandidates(monthlyDeduped);
+      setDoubleCountWarning(octopusMonthlyDoubleCountWarning(ym, transactions));
+      return markDuplicates(monthlyDeduped, transactions, {
+        skipLedgerAmountDupForOctopusMonthly: Boolean(ym),
+      });
     },
     [categories, transactions],
   );
@@ -52,7 +63,7 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
             ? PAYME_OCR_FIXTURE
             : "";
     if (!text) return;
-    setCandidates(applySuggestions(parseScreenshotOcrText(text)));
+    setCandidates(applySuggestions(parseScreenshotOcrText(text, new Date(), categories)));
     setPhase("review");
   }, [fixtureKey, loading, applySuggestions]);
 
@@ -63,7 +74,7 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
     try {
       saveFxRates({ TWD: Number(fxTwd) || loadFxRates().TWD });
       const text = await recognizeImageFiles(Array.from(files));
-      const parsed = parseScreenshotOcrText(text);
+      const parsed = parseScreenshotOcrText(text, new Date(), categories);
       if (parsed.length === 0) {
         setError(
           "未能從截圖辨識到交易列，請確認為 Wallet / 八達通 / PayMe 交易紀錄截圖。",
@@ -89,6 +100,7 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
     for (const row of chosen) {
       if (!row.categoryId) continue;
       await upsertTransaction({
+        id: row.replaceTransactionId,
         amount: row.amount,
         type: row.type,
         categoryId: row.categoryId,
@@ -114,7 +126,7 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
       {phase === "pick" && (
         <div className="import-body pad-horizontal">
           <p className="muted">
-            從 iPhone Wallet「最新交易」、八達通或 PayMe 交易紀錄截圖。影像只在本機 OCR，不會上傳。
+            從 iPhone Wallet「最新交易」、八達通（含 App 月結分類摘要）或 PayMe 交易紀錄截圖。影像只在本機 OCR，不會上傳。
           </p>
           <label className="field">
             <span>台幣 → 港幣匯率（預填 HKD 金額）</span>
@@ -149,6 +161,11 @@ export function ScreenshotImportPage({ onClose, fixtureKey }: ScreenshotImportPa
           <p className="pad-horizontal muted">
             勾選要加入的列；已存在或重複截圖的帳務會自動略過。外幣金額已依匯率換算，可手動修改。
           </p>
+          {doubleCountWarning && (
+            <p className="pad-horizontal form-error" role="alert" data-testid="import-double-count-warning">
+              {doubleCountWarning}
+            </p>
+          )}
           <div className="list-card list-card--elevated import-list" data-testid="import-review-list">
             {candidates.map((row) => (
               <div
