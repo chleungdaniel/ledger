@@ -1,3 +1,6 @@
+import type { FxRates } from "./lib/import/types";
+import type { OpeningBalanceSetting } from "./lib/openingBalance";
+
 export type TransactionType = "expense" | "income";
 
 export interface Category {
@@ -38,6 +41,10 @@ export interface LedgerBackup {
   categories: Category[];
   transactions: Transaction[];
   budgets: MonthlyBudget[];
+  /** Present in backups from v4.1+; omitted in older files. */
+  openingBalance?: OpeningBalanceSetting | null;
+  /** Screenshot import FX rates (localStorage); optional for backward compatibility. */
+  fxRates?: FxRates;
 }
 
 export const TRANSACTION_TYPE_LABEL: Record<TransactionType, string> = {
